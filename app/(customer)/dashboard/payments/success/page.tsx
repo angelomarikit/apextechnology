@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { asLooseClient } from "@/lib/supabase/loose-client";
 import { getSession } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/supabase/is-configured";
 
@@ -24,16 +25,14 @@ export default async function PaymentSuccessPage({
     try {
       const session = await getSession();
       if (session?.customerId) {
-        const admin = createAdminClient() as unknown as {
-          from: (table: string) => any;
-        };
+        const admin = asLooseClient(createAdminClient());
         await admin
           .from("service_requests")
           .update({
             payment_status: "paid",
             paid_at: new Date().toISOString(),
             status: "in_review",
-          } as never)
+          })
           .eq("id", requestId)
           .eq("customer_id", session.customerId)
           .neq("payment_status", "paid");

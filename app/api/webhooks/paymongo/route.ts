@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { asLooseClient } from "@/lib/supabase/loose-client";
 
 type PayMongoEvent = {
   data?: {
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, ignored: eventType });
     }
 
-    const admin = createAdminClient() as unknown as { from: (t: string) => any };
+    const admin = asLooseClient(createAdminClient());
     const paidAt = new Date().toISOString();
     const amount =
       session?.attributes?.payments?.[0]?.attributes?.amount ?? null;
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
         .update({
           status: "paid",
           paid_at: paidAt,
-        } as never)
+        })
         .eq("checkout_session_id", sessionId);
     } else if (referenceNumber) {
       await admin
@@ -59,21 +60,21 @@ export async function POST(request: Request) {
         .update({
           status: "paid",
           paid_at: paidAt,
-        } as never)
+        })
         .eq("reference_number", referenceNumber);
     }
 
-    let resolvedRequestId = requestId;
+    let resolvedRequestId: string | undefined = requestId || undefined;
     if (!resolvedRequestId && sessionId) {
       const { data: checkout } = await admin
         .from("payment_checkouts")
         .select("service_request_id, customer_id, amount_centavos")
         .eq("checkout_session_id", sessionId)
         .maybeSingle();
-      resolvedRequestId = checkout?.service_request_id ?? undefined;
-      if (!customerId && checkout?.customer_id) {
-        // keep local
-      }
+      resolvedRequestId =
+        typeof checkout?.service_request_id === "string"
+          ? checkout.service_request_id
+          : undefined;
       if (checkout?.service_request_id) {
         await admin
           .from("service_requests")
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
             paid_at: paidAt,
             status: "in_review",
             amount_centavos: amount ?? checkout.amount_centavos,
-          } as never)
+          })
           .eq("id", checkout.service_request_id);
       }
     } else if (resolvedRequestId) {
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
           paid_at: paidAt,
           status: "in_review",
           ...(amount ? { amount_centavos: amount } : {}),
-        } as never)
+        })
         .eq("id", resolvedRequestId);
     }
 
@@ -109,7 +110,7 @@ export async function POST(request: Request) {
     if (paymentCustomerId) {
       await admin.from("payments").insert({
         customer_id: paymentCustomerId,
-        amount: (amount ?? checkoutRow?.amount_centavos ?? 0) / 100,
+        amount: Number(amount ?? checkoutRow?.amount_centavos ?? 0) / 100,
         currency: "PHP",
         method: "other",
         status: "completed",
@@ -118,7 +119,7 @@ export async function POST(request: Request) {
         notes: resolvedRequestId
           ? `PayMongo checkout for request ${resolvedRequestId}`
           : "PayMongo checkout payment",
-      } as never);
+      });
     }
 
     return NextResponse.json({ received: true });

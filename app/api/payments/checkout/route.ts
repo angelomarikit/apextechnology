@@ -7,6 +7,7 @@ import {
   resolveRequestAmountPesos,
 } from "@/lib/payments/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { asLooseClient } from "@/lib/supabase/loose-client";
 import { isSupabaseConfigured } from "@/lib/supabase/is-configured";
 import { SITE_URL } from "@/lib/constants/site";
 import {
@@ -44,9 +45,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const admin = createAdminClient() as unknown as {
-      from: (table: string) => any;
-    };
+    const admin = asLooseClient(createAdminClient());
 
     const { data: serviceRequest, error } = await admin
       .from("service_requests")
@@ -72,7 +71,7 @@ export async function POST(request: Request) {
       serviceRequest.amount_centavos != null
         ? Number(serviceRequest.amount_centavos) / 100
         : resolveRequestAmountPesos({
-            requestType: String(serviceRequest.request_type),
+            requestType: String(serviceRequest.request_type ?? ""),
             serviceName: String(serviceRequest.service_name ?? ""),
           });
 
@@ -88,18 +87,21 @@ export async function POST(request: Request) {
 
     const amountCentavos = pesosToCentavos(amountPesos);
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || SITE_URL).replace(/\/$/, "");
-    const referenceNumber = `${serviceRequest.request_number}-${Date.now().toString().slice(-6)}`;
+    const requestNumber = String(serviceRequest.request_number ?? "REQ");
+    const requestTitle = String(serviceRequest.title ?? "Service request");
+    const serviceRequestId = String(serviceRequest.id);
+    const referenceNumber = `${requestNumber}-${Date.now().toString().slice(-6)}`;
 
     const checkout = await createCheckoutSession({
       amountCentavos,
-      description: `${serviceRequest.request_number}: ${serviceRequest.title}`,
+      description: `${requestNumber}: ${requestTitle}`,
       referenceNumber,
-      successUrl: `${appUrl}/dashboard/payments/success?request=${serviceRequest.id}`,
-      cancelUrl: `${appUrl}/dashboard/requests?payment=cancelled&request=${serviceRequest.id}`,
+      successUrl: `${appUrl}/dashboard/payments/success?request=${serviceRequestId}`,
+      cancelUrl: `${appUrl}/dashboard/requests?payment=cancelled&request=${serviceRequestId}`,
       metadata: {
         apex_customer_id: auth.customer.id,
-        service_request_id: serviceRequest.id,
-        request_number: String(serviceRequest.request_number),
+        service_request_id: serviceRequestId,
+        request_number: requestNumber,
       },
     });
 
@@ -109,18 +111,18 @@ export async function POST(request: Request) {
 
     await admin.from("payment_checkouts").insert({
       customer_id: auth.customer.id,
-      service_request_id: serviceRequest.id,
+      service_request_id: serviceRequestId,
       checkout_session_id: checkout.sessionId,
       reference_number: checkout.referenceNumber,
       amount_centavos: amountCentavos,
       currency: "PHP",
       status: "pending",
       checkout_url: checkout.checkoutUrl,
-      description: String(serviceRequest.title),
+      description: requestTitle,
       metadata: {
-        request_number: serviceRequest.request_number,
+        request_number: requestNumber,
       },
-    } as never);
+    });
 
     await admin
       .from("service_requests")
@@ -128,8 +130,8 @@ export async function POST(request: Request) {
         payment_status: "pending",
         amount_centavos: amountCentavos,
         checkout_session_id: checkout.sessionId,
-      } as never)
-      .eq("id", serviceRequest.id);
+      })
+      .eq("id", serviceRequestId);
 
     return NextResponse.json({
       checkoutUrl: checkout.checkoutUrl,

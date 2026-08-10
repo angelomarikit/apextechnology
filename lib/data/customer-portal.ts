@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { asLooseClient } from "@/lib/supabase/loose-client";
 import { getSession } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/supabase/is-configured";
 import {
@@ -37,15 +38,8 @@ export type CustomerPortalBundle = {
   contracts: DemoContract[];
 };
 
-type DbClient = {
-  from: (table: string) => {
-    select: (columns?: string) => any;
-  };
-};
-
 async function getDb() {
-  const supabase = await createClient();
-  return supabase as unknown as DbClient;
+  return asLooseClient(await createClient());
 }
 
 async function resolveCustomerId(): Promise<{

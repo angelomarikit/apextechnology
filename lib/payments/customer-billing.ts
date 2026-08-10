@@ -1,20 +1,13 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { asLooseClient } from "@/lib/supabase/loose-client";
 import { createClient } from "@/lib/supabase/server";
 import { createCustomer, isPayMongoConfigured } from "@/services/integrations/paymongo";
 
-type Db = {
-  from: (table: string) => any;
-};
-
-function asDb(client: unknown) {
-  return client as Db;
-}
-
 export async function getAuthenticatedCustomer() {
-  const supabase = asDb(await createClient());
+  const supabase = asLooseClient(await createClient());
   const {
     data: { user },
-  } = await (supabase as any).auth.getUser();
+  } = await supabase.auth.getUser();
 
   if (!user) return null;
 
@@ -34,20 +27,23 @@ export async function getAuthenticatedCustomer() {
 
   return {
     user,
-    customer: customer as {
-      id: string;
-      company_name: string | null;
-      billing_email: string | null;
-      paymongo_customer_id: string | null;
-      profile_id: string;
+    customer: {
+      id: String(customer.id),
+      company_name: (customer.company_name as string | null) ?? null,
+      billing_email: (customer.billing_email as string | null) ?? null,
+      paymongo_customer_id:
+        (customer.paymongo_customer_id as string | null) ?? null,
+      profile_id: String(customer.profile_id),
     },
-    profile: (profile as {
-      display_name: string | null;
-      first_name: string | null;
-      last_name: string | null;
-      email: string | null;
-      phone: string | null;
-    } | null) ?? null,
+    profile: profile
+      ? {
+          display_name: (profile.display_name as string | null) ?? null,
+          first_name: (profile.first_name as string | null) ?? null,
+          last_name: (profile.last_name as string | null) ?? null,
+          email: (profile.email as string | null) ?? null,
+          phone: (profile.phone as string | null) ?? null,
+        }
+      : null,
   };
 }
 
@@ -82,10 +78,10 @@ export async function ensurePayMongoCustomer(input: {
 
   if (!created.ok) return created;
 
-  const admin = asDb(createAdminClient());
+  const admin = asLooseClient(createAdminClient());
   await admin
     .from("customers")
-    .update({ paymongo_customer_id: created.customer.id } as never)
+    .update({ paymongo_customer_id: created.customer.id })
     .eq("id", input.customerId);
 
   return { ok: true as const, paymongoCustomerId: created.customer.id };

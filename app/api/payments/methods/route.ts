@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getAuthenticatedCustomer } from "@/lib/payments/customer-billing";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { asLooseClient } from "@/lib/supabase/loose-client";
 import { isSupabaseConfigured } from "@/lib/supabase/is-configured";
 import {
   deleteCustomerPaymentMethod,
@@ -21,7 +22,7 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const admin = createAdminClient() as unknown as { from: (t: string) => any };
+    const admin = asLooseClient(createAdminClient());
 
     if (!auth.customer.paymongo_customer_id) {
       const { data: local } = await admin
@@ -54,7 +55,7 @@ export async function GET() {
             exp_month: method.expMonth,
             exp_year: method.expYear,
             status: "active",
-          } as never,
+          },
           { onConflict: "customer_id,paymongo_payment_method_id" }
         );
       }
@@ -98,7 +99,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Invalid payment method." }, { status: 400 });
     }
 
-    const admin = createAdminClient() as unknown as { from: (t: string) => any };
+    const admin = asLooseClient(createAdminClient());
 
     if (auth.customer.paymongo_customer_id) {
       await deleteCustomerPaymentMethod(
@@ -109,7 +110,7 @@ export async function DELETE(request: Request) {
 
     await admin
       .from("customer_payment_methods")
-      .update({ status: "removed" } as never)
+      .update({ status: "removed" })
       .eq("customer_id", auth.customer.id)
       .eq("paymongo_payment_method_id", parsed.data.paymentMethodId);
 

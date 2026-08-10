@@ -102,7 +102,11 @@ export function NewRequestForm({
   const serviceName = watch("serviceName");
   const priority = watch("priority");
   const payNow = watch("payNow");
-  const selectedOptionIds = watch("selectedOptionIds") ?? [];
+  const watchedOptionIds = watch("selectedOptionIds");
+  const selectedOptionIds = useMemo(
+    () => watchedOptionIds ?? [],
+    [watchedOptionIds]
+  );
   const description = watch("description");
 
   const configurator = useMemo(
@@ -240,7 +244,17 @@ export function NewRequestForm({
 
       // Older DBs without quote_json still accept the request + amount.
       if (error?.message?.includes("quote_json")) {
-        const { quote_json: _quoteJson, ...withoutQuote } = payload;
+        const withoutQuote = {
+          customer_id: payload.customer_id,
+          title: payload.title,
+          description: payload.description,
+          request_type: payload.request_type,
+          service_name: payload.service_name,
+          priority: payload.priority,
+          status: payload.status,
+          payment_status: payload.payment_status,
+          amount_centavos: payload.amount_centavos,
+        };
         const retry = await supabase
           .from("service_requests")
           .insert(withoutQuote as never)
