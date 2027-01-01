@@ -16,6 +16,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/faq",
     "/privacy",
     "/terms",
+    "/scaleup/privacy-policy",
+    "/scaleup/terms",
+    "/scaleup/data-deletion",
     "/login",
     "/register",
   ].map((path) => ({
